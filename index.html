@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>潮汐力模擬 · 為什麼一天漲潮兩次？</title>
+<meta name="description" content="地球—月球—太陽潮汐視覺化：雙潮汐隆起、大潮小潮、1/r³ 距離效應、24–48 小時潮高曲線與台灣港口潮差比較。平衡潮近似，教學用途。">
+<style>
+*{box-sizing:border-box}
+:root{--bg:#050d1f;--panel:#0b1a33;--panel2:#10254a;--line:#1e3a66;--text:#eaf2ff;--muted:#9db8dd;--cyan:#4dd8ff;--moon:#f5eeda;--sun:#ffd166}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:radial-gradient(1000px 500px at 15% -10%,#14305e 0%,var(--bg) 55%);color:var(--text);line-height:1.55}
+header{padding:2rem 1rem 1rem;max-width:1080px;margin:auto}
+h1{margin:.1em 0;font-size:clamp(1.7rem,5vw,2.6rem)}
+.sub{color:var(--muted);max-width:47em}
+.badge{display:inline-block;padding:.15em .7em;border:1px solid var(--cyan);color:var(--cyan);border-radius:999px;font-size:.82rem}
+main{max-width:1080px;margin:auto;padding:0 1rem 2rem;display:grid;gap:1rem}
+.grid{display:grid;grid-template-columns:1fr;gap:1rem}
+@media(min-width:880px){.grid{grid-template-columns:1fr 360px}}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:1rem 1.1rem;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.card h2{margin:.1em 0 .6em;font-size:1.1rem}
+.ctl{margin:.9rem 0}
+.ctl label{display:flex;justify-content:space-between;gap:.5rem;font-size:.95rem}
+.ctl output{font-variant-numeric:tabular-nums;color:var(--cyan);font-weight:700;white-space:nowrap}
+.ctl small{color:var(--muted);display:block}
+input[type=range]{width:100%;accent-color:var(--cyan);height:2rem}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+button{background:#16305a;color:var(--text);border:1px solid var(--line);border-radius:999px;padding:.5em 1em;cursor:pointer;font-size:.95rem}
+button:hover,button:focus-visible{border-color:var(--cyan);outline:none}
+button.active{background:var(--cyan);color:#04263a;border-color:var(--cyan);font-weight:700}
+canvas{width:100%;height:auto;display:block;background:radial-gradient(600px 300px at 50% 40%,#0d2147,#050d1f);border:1px solid var(--line);border-radius:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.6rem}
+.stat{background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:12px;padding:.6rem .7rem}
+.stat .v{font-size:1.22rem;font-weight:750;font-variant-numeric:tabular-nums}
+.stat .l{color:var(--muted);font-size:.82rem}
+.big{font-size:1.5rem;font-weight:800}
+.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.8rem}
+.explain div{background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:12px;padding:.8rem .9rem}
+.explain h3{margin:.1em 0 .4em;font-size:1rem;color:var(--cyan)}
+footer{max-width:1080px;margin:auto;padding:0 1rem 2.5rem;color:var(--muted);font-size:.88rem}
+</style>
+</head>
+<body>
+<header>
+<span class="badge">平衡潮近似 · 教學模擬</span>
+<h1>🌊 潮汐力模擬</h1>
+<p class="sub">月球的引力在地球近端最強、遠端最弱，這個「差」把海洋拉成兩個隆起——所以一天漲潮兩次。調整月相、月球位置與距離，看大潮（spring tide）與小潮（neap tide）如何形成。</p>
+</header>
+<main>
+<div class="grid">
+<section class="card" aria-label="地球月球太陽視覺化">
+<h2>🌍 地球—月球—太陽（俯視北極）</h2>
+<canvas id="viz" width="880" height="620" aria-label="潮汐隆起視覺化"></canvas>
+<p style="color:var(--muted);font-size:.9rem">藍色橢圓是海洋的兩個潮汐隆起（<b>誇張了數百萬倍</b>：真實平衡潮隆起只有約 0.36 公尺）。一個朝向月球、一個背向月球。黃色光暈是太陽方向；紅點是地表觀測者，隨地球自轉穿過隆起，經歷漲退潮。</p>
+<div class="stats">
+<div class="stat"><div class="v" id="statPhase">—</div><div class="l">月相</div></div>
+<div class="stat"><div class="v" id="statKind">—</div><div class="l">潮汐類型</div></div>
+<div class="stat"><div class="v" id="statAmp">—</div><div class="l">合成振幅（近似）</div></div>
+<div class="stat"><div class="v" id="statRange">—</div><div class="l">潮差 ≈ 2×振幅</div></div>
+<div class="stat"><div class="v" id="statForce">—</div><div class="l">月球潮汐加速度</div></div>
+<div class="stat"><div class="v" id="statNext">—</div><div class="l">下一個滿潮（模型估計）</div></div>
+</div>
+</section>
+
+<section class="card" aria-label="控制面板">
+<h2>🎛️ 控制</h2>
+<div class="ctl">
+<label for="phaseRange">月相角度 <output id="phaseOut"></output></label>
+<input type="range" id="phaseRange" min="0" max="360" step="1">
+<small>0° 新月、90° 上弦月、180° 滿月、270° 下弦月。新月/滿月時日月隆起疊加 → 大潮；弦月時互相抵消 → 小潮。</small>
+</div>
+<div class="ctl">
+<label for="moonAngleRange">月球位置（軌道角） <output id="moonAngleOut"></output></label>
+<input type="range" id="moonAngleRange" min="0" max="360" step="1">
+<small>隆起軸永遠跟著月球轉。太陽方向由月相決定（太陽角 = 月球角 − 月相角）。</small>
+</div>
+<div class="ctl">
+<label for="distRange">地月距離 <output id="distOut"></output></label>
+<input type="range" id="distRange" min="280000" max="520000" step="1000">
+<small>平均 384,400 km；真實近地點 ≈356,500 km、遠地點 ≈406,700 km。滑桿超出真實範圍是為了演示 1/r³ 效應。</small>
+</div>
+<div class="ctl">
+<label>港口（潮差尺度）</label>
+<div class="row" id="ports" role="group" aria-label="港口選擇"></div>
+<small id="portNote"></small>
+</div>
+<div class="ctl">
+<label for="timeRange">時間 <output id="timeOut"></output></label>
+<input type="range" id="timeRange" min="0" max="48" step="0.1">
+<div class="row" style="margin-top:.4rem">
+<button type="button" id="playBtn">▶ 播放</button>
+<button type="button" id="speedBtn">速度 ×1</button>
+</div>
+<small>播放時地球自轉、月球緩慢公轉（27.3 天一圈），曲線上的標記同步移動。</small>
+</div>
+</section>
+</div>
+
+<section class="card" aria-label="潮高曲線">
+<h2>📈 潮高曲線（48 小時）</h2>
+<canvas id="curve" width="960" height="380" aria-label="潮高對時間曲線"></canvas>
+<p style="color:var(--muted);font-size:.92rem">半日潮週期約 <b>12.42 小時</b>（M2 分潮），不是 12 小時——因為地球自轉的同時月球也往前走了，每天滿潮約晚 50 分鐘。太陽分潮（S2）週期恰為 12.00 小時，振幅約為月球的 46%。</p>
+</section>
+
+<section class="card" aria-label="原理解說">
+<h2>🧠 為什麼有兩個隆起？</h2>
+<div class="explain">
+<div><h3>差分引力（differential gravity）</h3><p>月球引力隨距離平方遞減。近月側海水被拉得比地心強、遠月側比地心弱；相對地心，兩側海水都被「拉開」，形成兩個隆起。潮汐力因此正比於 1/r³（引力的梯度），不是 1/r²。</p></div>
+<div><h3>大潮與小潮</h3><p>太陽也有自己的隆起（約月球的 46%）。新月/滿月時兩組隆起對齊疊加成大潮；上弦/下弦月時互相垂直、部分抵消成小潮。注意「大潮」英文 spring 與春天無關。</p></div>
+<div><h3>台灣的潮差差很多</h3><p>基隆潮差僅約 0.5 公尺上下，台中卻可達約 4–5 公尺。差異主要來自台灣海峽的地形與共振放大、以及東北角的地形——平衡潮理論本身預測不了地方潮差，必須靠實測分潮常數。（以上為近似值，實際請查中央氣象署潮汐預報。）</p></div>
+<div><h3>月球正在遠離</h3><p>潮汐摩擦把地球自轉角動量傳給月球：月球每年遠離約 3.8 公分，一天也逐漸變長。距離越遠，潮汐以 1/r³ 快速減弱——把距離滑桿拉近，感受超級月亮的威力。</p></div>
+</div>
+</section>
+</main>
+<footer>
+<p>⚠️ <b>免責聲明</b>：本頁採平衡潮（equilibrium tide）簡化模型，僅含 M2（月球半日潮）與 S2（太陽半日潮）兩個分潮，忽略海岸地形、淺水效應、氣象因素與其他分潮。<b>不可用於航行、漁業或任何安全相關決策</b>；實際潮汐請查中央氣象署潮汐預報。港口潮差為近似示意值。</p>
+</footer>
+
+<script>
+'use strict';
+var G = 6.674e-11, M_MOON = 7.342e22, M_SUN = 1.989e30, R_EARTH = 6.371e6;
+var MEAN_DIST_KM = 384400, SUN_DIST_KM = 1.496e8;
+var M2_PERIOD_H = 12.42, S2_PERIOD_H = 12.0, SUN_RATIO = 0.46;
+
+var PORTS = {
+  generic:{label:'🌐 一般海岸', baseAmp:1.0, note:'以月球分潮振幅 1.0 m 為基準的示意海岸。'},
+  keelung:{label:'⚓ 基隆', baseAmp:0.22, note:'基隆潮差小（約 0.5 m 上下，近似值），東北角地形使潮波不易放大。'},
+  taichung:{label:'⚓ 台中', baseAmp:1.7, note:'台中潮差大（約 4–5 m，近似值），台灣海峽地形與共振大幅放大潮波。'}
+};
+
+function tidalAccel(massKg, distKm){
+  /* 差分引力近似 a ≈ 2GM R_earth / r^3 (m/s^2) */
+  var r = distKm * 1000;
+  return 2 * G * massKg * R_EARTH / (r * r * r);
+}
+function moonTidalAccel(distKm){ return tidalAccel(M_MOON, distKm); }
+function sunTidalAccel(){ return tidalAccel(M_SUN, SUN_DIST_KM); }
+
+function amplitudes(p){
+  var base = PORTS[p.port] ? PORTS[p.port].baseAmp : 1.0;
+  var moon = base * Math.pow(MEAN_DIST_KM / p.distKm, 3);
+  var sun = SUN_RATIO * base;
+  return {moon: moon, sun: sun};
+}
+function combinedAmplitude(p){
+  var a = amplitudes(p);
+  var phase = p.phaseDeg * Math.PI / 180;
+  return Math.sqrt(a.moon*a.moon + a.sun*a.sun + 2*a.moon*a.sun*Math.cos(2*phase));
+}
+function moonComponent(tH, p){
+  return amplitudes(p).moon * Math.cos(2 * Math.PI * tH / M2_PERIOD_H);
+}
+function sunComponent(tH, p){
+  var phase = p.phaseDeg * Math.PI / 180;
+  return amplitudes(p).sun * Math.cos(2 * Math.PI * tH / S2_PERIOD_H - 2 * phase);
+}
+function tideHeight(tH, p){ return moonComponent(tH, p) + sunComponent(tH, p); }
+function tideCurve(p, hours){
+  hours = hours || 48;
+  var pts = [];
+  for (var t = 0; t <= hours + 1e-9; t += 0.25) pts.push({t: Math.round(t*100)/100, h: tideHeight(t, p)});
+  return pts;
+}
+function bulgeAngleDeg(p){ return ((p.moonAngleDeg % 180) + 180) % 180; }
+function sunAngleDeg(p){ return p.moonAngleDeg - p.phaseDeg; }
+function phaseName(deg){
+  var d = ((deg % 360) + 360) % 360;
+  if (d < 22.5 || d >= 337.5) return '🌑 新月';
+  if (d < 67.5) return '🌒 眉月';
+  if (d < 112.5) return '🌓 上弦月';
+  if (d < 157.5) return '🌔 盈凸月';
+  if (d < 202.5) return '🌕 滿月';
+  if (d < 247.5) return '🌖 虧凸月';
+  if (d < 292.5) return '🌗 下弦月';
+  return '🌘 殘月';
+}
+function tideKind(p){
+  var ratio = combinedAmplitude(p) / (amplitudes(p).moon + amplitudes(p).sun);
+  if (ratio > 0.85) return '🌊 大潮（spring）';
+  if (ratio < 0.55) return '🏖️ 小潮（neap）';
+  return '中潮';
+}
+function nextHighTide(p, fromH){
+  var prev = tideHeight(fromH, p), prevSlope = 0;
+  for (var t = fromH + 0.05; t <= fromH + 30; t += 0.05){
+    var h = tideHeight(t, p), slope = h - prev;
+    if (prevSlope > 0 && slope <= 0) return {t: Math.round((t - 0.05) * 10) / 10, h: prev};
+    prev = h; prevSlope = slope;
+  }
+  return null;
+}
+
+var state = {phaseDeg:0, moonAngleDeg:35, distKm:MEAN_DIST_KM, port:'taichung', timeH:0, playing:false, speed:1};
+var $ = function(id){ return document.getElementById(id); };
+function params(){ return {phaseDeg:state.phaseDeg, moonAngleDeg:state.moonAngleDeg, distKm:state.distKm, port:state.port}; }
+var ctxCache = {};
+function ctxOf(id){
+  if (id in ctxCache) return ctxCache[id];
+  var cv = $(id), ctx = null;
+  try { ctx = cv && cv.getContext ? cv.getContext('2d') : null; } catch(e){ ctx = null; }
+  ctxCache[id] = ctx;
+  return ctx;
+}
+
+function drawViz(){
+  var ctx = ctxOf('viz'); if (!ctx) return;
+  var cv = $('viz'), W = cv.width, H = cv.height;
+  var cx = W/2, cy = H/2, R = Math.min(W, H) * 0.30;
+  ctx.clearRect(0, 0, W, H);
+  /* 星空（固定偽隨機） */
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  for (var i = 0; i < 90; i++){
+    var sx = (i * 173.3) % W, sy = (i * 97.7) % H;
+    ctx.fillRect(sx, sy, i % 5 === 0 ? 2 : 1, i % 5 === 0 ? 2 : 1);
+  }
+  var p = params();
+  var moonA = state.moonAngleDeg * Math.PI / 180;
+  var sunA = sunAngleDeg(p) * Math.PI / 180;
+  var amp = amplitudes(p);
+  var bulgeM = 0.16 * Math.pow(MEAN_DIST_KM / state.distKm, 3);
+  var bulgeS = 0.16 * SUN_RATIO;
+  /* 太陽方向光暈 */
+  var sunX = cx + Math.cos(sunA) * (R + 150), sunY = cy - Math.sin(sunA) * (R + 150);
+  var glow = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 90);
+  glow.addColorStop(0, 'rgba(255,209,102,.95)'); glow.addColorStop(1, 'rgba(255,209,102,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(sunX, sunY, 90, 0, 2*Math.PI); ctx.fill();
+  ctx.fillStyle = '#ffd166'; ctx.font = 'bold 15px system-ui';
+  ctx.fillText('☀ 太陽方向', sunX - 34, sunY + 4);
+  /* 海洋隆起形狀 r(θ)=R(1+b_m cos2(θ-θm)+b_s cos2(θ-θs)) */
+  ctx.beginPath();
+  for (var k = 0; k <= 180; k++){
+    var th = k / 180 * 2 * Math.PI;
+    var rr = R * (1 + bulgeM * Math.cos(2*(th - moonA)) + bulgeS * Math.cos(2*(th - sunA)));
+    var x = cx + rr * Math.cos(th), y = cy - rr * Math.sin(th);
+    k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(77,216,255,.30)'; ctx.fill();
+  ctx.strokeStyle = '#4dd8ff'; ctx.lineWidth = 2.5; ctx.stroke();
+  /* 地球本體 */
+  var eg = ctx.createRadialGradient(cx - R*0.3, cy - R*0.3, R*0.1, cx, cy, R);
+  eg.addColorStop(0, '#5fb2e8'); eg.addColorStop(0.7, '#2563a8'); eg.addColorStop(1, '#173d6b');
+  ctx.fillStyle = eg;
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.92, 0, 2*Math.PI); ctx.fill();
+  /* 簡化大陸色塊 */
+  ctx.fillStyle = 'rgba(94,199,120,.8)';
+  [[-0.35,-0.25,0.34],[0.28,0.18,0.26],[-0.05,0.45,0.2]].forEach(function(b){
+    ctx.beginPath(); ctx.arc(cx + b[0]*R, cy + b[1]*R, b[2]*R, 0, 2*Math.PI); ctx.fill();
+  });
+  /* 觀測者（隨時間自轉，約 24.84h 一圈對月） */
+  var obsA = (state.timeH * 360 / 24.84) * Math.PI / 180;
+  var ox = cx + R * 0.92 * Math.cos(obsA), oy = cy - R * 0.92 * Math.sin(obsA);
+  ctx.fillStyle = '#ff5a5a';
+  ctx.beginPath(); ctx.arc(ox, oy, 7, 0, 2*Math.PI); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  /* 月球 */
+  var moonDistPx = R + 120;
+  var mx = cx + Math.cos(moonA) * moonDistPx, my = cy - Math.sin(moonA) * moonDistPx;
+  ctx.strokeStyle = 'rgba(157,184,221,.35)'; ctx.setLineDash([4,6]); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(cx, cy, moonDistPx, 0, 2*Math.PI); ctx.stroke(); ctx.setLineDash([]);
+  var mg = ctx.createRadialGradient(mx - 8, my - 8, 4, mx, my, 26);
+  mg.addColorStop(0, '#fffbe8'); mg.addColorStop(1, '#cbbd93');
+  ctx.fillStyle = mg;
+  ctx.beginPath(); ctx.arc(mx, my, 24, 0, 2*Math.PI); ctx.fill();
+  ctx.fillStyle = '#f5eeda'; ctx.font = 'bold 15px system-ui';
+  ctx.fillText('🌙 月球', mx - 26, my - 34);
+  ctx.fillStyle = '#9db8dd'; ctx.font = '13px system-ui';
+  ctx.fillText('隆起誇張示意（非比例）', 14, H - 14);
+}
+
+function drawCurve(){
+  var ctx = ctxOf('curve'); if (!ctx) return;
+  var cv = $('curve'), W = cv.width, H = cv.height;
+  var padL = 58, padR = 16, padT = 16, padB = 38;
+  ctx.clearRect(0, 0, W, H);
+  var p = params(), pts = tideCurve(p, 48);
+  var hMax = Math.max.apply(null, pts.map(function(q){ return Math.abs(q.h); })) * 1.15 || 1;
+  function X(t){ return padL + (W - padL - padR) * t / 48; }
+  function Y(h){ return padT + (H - padT - padB) * (1 - (h + hMax) / (2 * hMax)); }
+  ctx.strokeStyle = 'rgba(157,184,221,.3)'; ctx.fillStyle = '#9db8dd';
+  ctx.font = '13px system-ui'; ctx.lineWidth = 1;
+  [hMax/1.15, 0, -hMax/1.15].forEach(function(h){
+    ctx.beginPath(); ctx.moveTo(padL, Y(h)); ctx.lineTo(W - padR, Y(h)); ctx.stroke();
+    ctx.fillText(h.toFixed(1) + 'm', 6, Y(h) + 4);
+  });
+  for (var t = 0; t <= 48; t += 6) ctx.fillText(t + 'h', X(t) - 8, H - 14);
+  /* 填色 */
+  ctx.beginPath();
+  pts.forEach(function(q, i){ i ? ctx.lineTo(X(q.t), Y(q.h)) : ctx.moveTo(X(q.t), Y(q.h)); });
+  ctx.lineTo(X(48), Y(0)); ctx.lineTo(X(0), Y(0)); ctx.closePath();
+  ctx.fillStyle = 'rgba(77,216,255,.18)'; ctx.fill();
+  ctx.beginPath();
+  pts.forEach(function(q, i){ i ? ctx.lineTo(X(q.t), Y(q.h)) : ctx.moveTo(X(q.t), Y(q.h)); });
+  ctx.strokeStyle = '#4dd8ff'; ctx.lineWidth = 3; ctx.stroke();
+  /* 目前時間標記 */
+  var nowH = tideHeight(state.timeH, p);
+  ctx.strokeStyle = 'rgba(255,209,102,.8)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(X(state.timeH), padT); ctx.lineTo(X(state.timeH), H - padB); ctx.stroke();
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath(); ctx.arc(X(state.timeH), Y(nowH), 6, 0, 2*Math.PI); ctx.fill();
+}
+
+function render(){
+  var p = params();
+  $('phaseOut').textContent = state.phaseDeg + '° ' + phaseName(state.phaseDeg);
+  $('moonAngleOut').textContent = Math.round(state.moonAngleDeg) + '°';
+  $('distOut').textContent = state.distKm.toLocaleString('en-US') + ' km';
+  $('timeOut').textContent = state.timeH.toFixed(1) + ' h';
+  $('portNote').textContent = PORTS[state.port].note;
+  $('statPhase').textContent = phaseName(state.phaseDeg);
+  $('statKind').textContent = tideKind(p);
+  var amp = combinedAmplitude(p);
+  $('statAmp').textContent = amp.toFixed(2) + ' m';
+  $('statRange').textContent = (2 * amp).toFixed(2) + ' m';
+  var acc = moonTidalAccel(state.distKm);
+  $('statForce').textContent = (acc * 1e6).toFixed(2) + ' µm/s²';
+  var nh = nextHighTide(p, state.timeH);
+  $('statNext').textContent = nh ? ('約 ' + nh.t.toFixed(1) + ' h（' + nh.h.toFixed(2) + ' m）') : '—';
+  document.querySelectorAll('#ports button').forEach(function(b){
+    b.classList.toggle('active', b.dataset.port === state.port);
+  });
+  $('playBtn').textContent = state.playing ? '⏸ 暫停' : '▶ 播放';
+  $('speedBtn').textContent = '速度 ×' + state.speed;
+  drawViz(); drawCurve();
+}
+
+Object.keys(PORTS).forEach(function(name){
+  var b = document.createElement('button');
+  b.type = 'button'; b.textContent = PORTS[name].label; b.dataset.port = name;
+  b.addEventListener('click', function(){ state.port = name; render(); });
+  $('ports').appendChild(b);
+});
+$('phaseRange').addEventListener('input', function(e){ state.phaseDeg = parseFloat(e.target.value); render(); });
+$('moonAngleRange').addEventListener('input', function(e){ state.moonAngleDeg = parseFloat(e.target.value); render(); });
+$('distRange').addEventListener('input', function(e){ state.distKm = parseFloat(e.target.value); render(); });
+$('timeRange').addEventListener('input', function(e){ state.timeH = parseFloat(e.target.value); render(); });
+$('playBtn').addEventListener('click', function(){ state.playing = !state.playing; render(); });
+$('speedBtn').addEventListener('click', function(){
+  state.speed = state.speed >= 8 ? 1 : state.speed * 2; render();
+});
+
+function syncControls(){
+  $('phaseRange').value = state.phaseDeg;
+  $('moonAngleRange').value = state.moonAngleDeg;
+  $('distRange').value = state.distKm;
+  $('timeRange').value = state.timeH;
+}
+syncControls(); render();
+
+var lastTs = null;
+function tick(ts){
+  if (state.playing){
+    if (lastTs !== null){
+      var dtH = (ts - lastTs) / 1000 * state.speed * 0.5; /* 1 秒 = 0.5 小時 ×速度 */
+      state.timeH = (state.timeH + dtH) % 48;
+      state.moonAngleDeg = (state.moonAngleDeg + dtH * 360 / (27.3 * 24)) % 360;
+      syncControls(); render();
+    }
+    lastTs = ts;
+  } else lastTs = null;
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(tick);
+}
+if (typeof requestAnimationFrame === 'function') requestAnimationFrame(tick);
+
+window.__app = {
+  tidalAccel: tidalAccel,
+  moonTidalAccel: moonTidalAccel,
+  sunTidalAccel: sunTidalAccel,
+  amplitudes: amplitudes,
+  combinedAmplitude: combinedAmplitude,
+  moonComponent: moonComponent,
+  sunComponent: sunComponent,
+  tideHeight: tideHeight,
+  tideCurve: tideCurve,
+  bulgeAngleDeg: bulgeAngleDeg,
+  sunAngleDeg: sunAngleDeg,
+  phaseName: phaseName,
+  tideKind: tideKind,
+  nextHighTide: nextHighTide,
+  ports: PORTS,
+  constants: {M2_PERIOD_H: M2_PERIOD_H, S2_PERIOD_H: S2_PERIOD_H, MEAN_DIST_KM: MEAN_DIST_KM, SUN_RATIO: SUN_RATIO},
+  setState: function(patch){ Object.assign(state, patch); syncControls(); render(); },
+  state: function(){
+    var p = params();
+    return Object.assign({}, state, {
+      combinedAmplitude: combinedAmplitude(p),
+      bulgeAngleDeg: bulgeAngleDeg(p),
+      tideHeightNow: tideHeight(state.timeH, p)
+    });
+  }
+};
+</script>
+</body>
+</html>
